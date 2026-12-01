@@ -85,8 +85,10 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 
 if (-not $NodeOk) {
     Aviso "No se encontro Node.js 18 o superior."
-    Write-Host "  Instalalo desde https://nodejs.org/ (version LTS)."
-    Write-Host "  Sin Node podras usar la API y el briefing en texto, pero NO la interfaz web."
+    Write-Host "  Node solo hace falta para la INTERFAZ WEB. Todo lo demas funciona"
+    Write-Host "  igual desde la consola, con el Python que ya tienes:"
+    Write-Host "      .\scripts\inv.ps1 --help" -ForegroundColor Cyan
+    Write-Host "  Si quieres la interfaz: https://nodejs.org/ (version LTS)."
 }
 
 
@@ -206,16 +208,20 @@ if ($DiagOk -and $NodeOk) {
     Write-Host "      powershell -ExecutionPolicy Bypass -File scripts\arrancar_windows.ps1" -ForegroundColor Cyan
     Write-Host ""
 } elseif ($DiagOk -and -not $NodeOk) {
-    Aviso "Las fuentes de datos funcionan, pero FALTA NODE.JS."
+    Aviso "Las fuentes de datos funcionan. No hay Node, asi que no hay interfaz web."
     Write-Host ""
-    Write-Host "  Sin Node no hay interfaz web: al arrancar no se abrira ninguna ventana." -ForegroundColor Yellow
+    Write-Host "  PERO YA PUEDES USARLA, entera, desde la consola:" -ForegroundColor Green
     Write-Host ""
-    Write-Host "  1. Descarga la version LTS desde https://nodejs.org/" -ForegroundColor Cyan
-    Write-Host "  2. Instala con las opciones por defecto." -ForegroundColor Cyan
-    Write-Host "  3. CIERRA PowerShell por completo y vuelve a abrirlo." -ForegroundColor Cyan
-    Write-Host "     (si no, Windows no ve el programa recien instalado)" -ForegroundColor DarkGray
-    Write-Host "  4. Comprueba con: node --version" -ForegroundColor Cyan
-    Write-Host "  5. Arranca con: powershell -ExecutionPolicy Bypass -File scripts\arrancar_windows.ps1" -ForegroundColor Cyan
+    Write-Host "      .\scripts\inv.ps1 perfil --crear" -ForegroundColor Cyan
+    Write-Host "      .\scripts\inv.ps1 briefing" -ForegroundColor Cyan
+    Write-Host "      .\scripts\inv.ps1 --help        (todos los comandos)" -ForegroundColor Cyan
+    Write-Host ""
+    Write-Host "  Las mismas reglas y los mismos datos. Lo unico que te pierdes es el" -ForegroundColor DarkGray
+    Write-Host "  grafico de precio y ver la evidencia a favor y en contra lado a lado." -ForegroundColor DarkGray
+    Write-Host ""
+    Write-Host "  Si algun dia quieres la interfaz web, instala Node LTS desde" -ForegroundColor DarkGray
+    Write-Host "  https://nodejs.org/, cierra y reabre PowerShell, y arranca con" -ForegroundColor DarkGray
+    Write-Host "  scripts\arrancar_windows.ps1. No hace falta para nada mas." -ForegroundColor DarkGray
     Write-Host ""
 } else {
     Mal "Alguna fuente obligatoria no respondio."
