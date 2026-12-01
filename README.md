@@ -272,7 +272,7 @@ mirar la cartera a todas horas es una forma conocida de decidir peor.
 ### Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest        # 275 tests
+cd backend && ../.venv/bin/python -m pytest        # 294 tests
 ```
 
 ```powershell
@@ -297,6 +297,43 @@ configuración personal de cada uno no mide el código, mide el ordenador.
 **No tocan la red**: los proveedores se sustituyen por dobles deterministas y
 fixtures. Eso prueba la lógica, no la disponibilidad — para la disponibilidad
 está `diagnose.py`.
+
+---
+
+## Sin Node: la herramienta entera desde la consola
+
+Node sólo hace falta para la interfaz web. Si no puedes instalarlo —en una
+laptop corporativa sin permisos de administrador, por ejemplo— **todo lo demás
+funciona igual desde la consola**, con el Python que ya tienes:
+
+```powershell
+.\scripts\inv.ps1 --help
+```
+
+| Comando | Qué hace |
+|---|---|
+| `perfil --crear` | Te hace las preguntas del onboarding y deriva tu estrategia |
+| `comprado VTI --participaciones 30 --coste 240` | Registra algo que **ya** compraste. No compra nada |
+| `efectivo 2500` | Fija tu efectivo sin invertir |
+| `cartera` · `cartera --rapido` | Tus posiciones valoradas · sólo lo guardado, al instante |
+| `briefing` | El resumen del día completo |
+| `analizar VOO` | La recomendación entera, con riesgos y contra-argumento |
+| `barato` | Lo que cotiza por debajo de su máximo |
+| `seguir VXUS --porque "..."` · `watchlist` · `dejar VXUS` | Tu watchlist |
+| `alertas --sin-leer` | Lo que vale la pena mirar |
+| `exportar` | Todos tus datos a un JSON |
+
+**Las cuatro reglas duras son las mismas**, porque viven en el motor y no en la
+pantalla: cada cifra se imprime con su fuente y su fecha, una recomendación sin
+riesgos o sin contra-argumento se bloquea igual que en la web, y sigue sin
+existir ninguna ruta que envíe una orden.
+
+**Lo que sí se pierde:** el gráfico de precio con su media de 200 días, y poder
+leer la evidencia a favor y en contra una al lado de la otra. En texto van
+seguidas, y eso se compara peor. No es equivalente a la interfaz; es lo que se
+puede tener sin instalar nada.
+
+---
 
 ---
 

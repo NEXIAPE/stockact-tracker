@@ -364,9 +364,22 @@ def _join_sentences(notes: List[str]) -> str:
 
     Algunas ya vienen terminadas en punto y otras no; concatenar a ciegas
     producía «...no se le aplica tope por posición..».
+
+    Y algunas NO son frases sueltas sino continuaciones de la anterior: se
+    escriben como «y un ETF amplio aporta diversificación» para engancharse a
+    lo que va delante. Unirlas con punto daba «No tienes VOO en cartera. y un
+    ETF amplio aporta...», con mayúscula ausente y punto de más. La regla es la
+    del idioma: un fragmento que empieza en minúscula continúa la frase
+    anterior, así que se engancha con coma.
     """
     limpio = [n.strip().rstrip(".") for n in notes if n and n.strip()]
-    return ". ".join(limpio) + "." if limpio else ""
+    if not limpio:
+        return ""
+    salida = limpio[0]
+    for fragmento in limpio[1:]:
+        separador = ", " if fragmento[:1].islower() else ". "
+        salida += separador + fragmento
+    return salida + "."
 
 
 def _score_portfolio_fit(

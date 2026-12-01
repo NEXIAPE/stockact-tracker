@@ -140,8 +140,9 @@ def main() -> int:
         profile = load_profile(conn)
         if profile is None:
             print(
-                "No hay perfil configurado todavía. Completa el onboarding en la interfaz "
-                "antes de programar la ejecución diaria.",
+                "No hay perfil configurado todavía. Créalo antes de programar la "
+                "ejecución diaria, desde la interfaz o con:\n"
+                "    python backend/cli.py perfil --crear",
                 file=sys.stderr,
             )
             return 2

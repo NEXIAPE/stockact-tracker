@@ -422,3 +422,61 @@ class TestSentenceAssembly:
 
         assert _join_sentences([]) == ""
         assert _join_sentences(["", "  "]) == ""
+
+
+# ---------------------------------------------------------------------------
+class TestSentenceJoining:
+    """Las observaciones se escriben sueltas y se ensamblan en un parrafo.
+
+    Dos defectos reales encontrados leyendo la salida de verdad, no el codigo:
+    primero un punto duplicado, y despues una continuacion enganchada con
+    punto. Los dos salian igual en la web y en la consola, porque el texto se
+    arma en el motor.
+    """
+
+    def test_a_continuation_is_joined_with_a_comma(self):
+        """El que motivo el arreglo.
+
+        "y un ETF amplio aporta..." es continuacion, no frase nueva. Unido con
+        punto daba "No tienes VOO en cartera. y un ETF amplio aporta...".
+        """
+        from app.core.recommendation import _join_sentences
+
+        salida = _join_sentences([
+            "No tienes VOO en cartera",
+            "y un ETF amplio aporta diversificacion en un solo paso",
+        ])
+        assert salida == (
+            "No tienes VOO en cartera, y un ETF amplio aporta "
+            "diversificacion en un solo paso."
+        )
+        assert ". y" not in salida
+
+    def test_real_sentences_still_get_a_full_stop(self):
+        from app.core.recommendation import _join_sentences
+
+        salida = _join_sentences(["Ya tienes algo de VOO", "Su tope es del 20 %"])
+        assert salida == "Ya tienes algo de VOO. Su tope es del 20 %."
+
+    def test_no_duplicated_full_stop(self):
+        """La regresion anterior, que sigue cubierta."""
+        from app.core.recommendation import _join_sentences
+
+        assert _join_sentences(["Una frase ya terminada."]) == "Una frase ya terminada."
+        assert ".." not in _join_sentences(["Primera.", "Segunda."])
+
+    def test_empty_and_blank_notes_vanish(self):
+        from app.core.recommendation import _join_sentences
+
+        assert _join_sentences([]) == ""
+        assert _join_sentences(["", "   ", None]) == ""
+
+    def test_no_sentence_starts_lowercase_after_a_full_stop(self):
+        """La propiedad general, no solo el caso que fallo."""
+        from app.core.recommendation import _join_sentences
+        import re
+
+        salida = _join_sentences([
+            "Primera frase", "y una continuacion", "Otra frase", "pero con matiz",
+        ])
+        assert not re.search(r"\.\s+[a-zá-ú]", salida), salida
