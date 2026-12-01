@@ -1,24 +1,54 @@
-# Base de datos local (se regenera)
+# Bases de datos locales (se regeneran)
 stockact.db
+personal_invest.db
 *.db
 
-# Informes generados
+# Caché de respuestas de las fuentes de datos
+.data_cache/
+
+# Informes generados por el rastreador STOCK Act
 informe_*.txt
 *.report.txt
 
-# Logs de cron
+# Logs
 cron.log
 *.log
 
-# Artefactos de Python
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
 venv/
 env/
+.pytest_cache/
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# EXCEPCION a la linea de arriba: la interfaz compilada SI se versiona.
+#
+# Lo normal es no versionar nada compilado. Aqui se hace porque hay una
+# maquina donde Node no se puede instalar —una laptop corporativa cuyo proxy
+# trunca las descargas de binarios— y servir este dist es la unica forma de
+# que tenga interfaz: el backend lo sirve tal cual, sin necesitar Node.
+#
+# El riesgo de esto es que se desincronice del codigo. Lo cubre el sello de
+# scripts/sellar_build.py, con un test que falla si no coinciden.
+!frontend/dist/
 
 # SO / editores
 .DS_Store
 .idea/
 .vscode/
+
+# Briefings generados
+briefing_*.txt
+
+# Configuracion local de Windows (email, clave de Finnhub)
+config.local.ps1
+
+# Configuracion local con tus datos (el ejemplo si se versiona)
+.env
