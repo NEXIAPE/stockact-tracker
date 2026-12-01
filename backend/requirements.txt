@@ -1,8 +1,17 @@
 # Backend de la herramienta de inversión personal.
-fastapi==0.115.6
-uvicorn[standard]==0.34.0
-pydantic==2.10.4
+#
+# Las versiones van fijadas para que una instalación nueva dé exactamente el
+# mismo resultado que la anterior, y no dependa de qué se publicó esta semana.
+#
+# Se actualizaron en diciembre de 2026 por un motivo concreto: las anteriores
+# (pydantic 2.10.4) arrastraban pydantic-core 2.27.2, que sólo trae compilados
+# hasta Python 3.13. En Python 3.14 pip intentaba compilarlo desde el código
+# fuente, lo que exige una cadena de herramientas de Rust y falla en una
+# instalación normal de Windows con un error que no menciona la causa real.
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
 
 # Desarrollo / tests
-pytest==8.3.4
-httpx==0.28.1
+pytest==9.2.0
+httpx==0.29.0
