@@ -109,9 +109,34 @@ if (-not (Test-Path $VenvPython)) {
 
 Write-Host "  Instalando dependencias (esto tarda un minuto) ..."
 & $VenvPython -m pip install --quiet --upgrade pip
-& $VenvPython -m pip install --quiet -r (Join-Path $RepoDir "backend\requirements.txt")
+
+# --only-binary=:all: obliga a usar paquetes YA COMPILADOS y prohibe construir
+# desde el codigo fuente.
+#
+# Sin esto, una version de Python para la que todavia no hay compilado hace que
+# pip intente construir pydantic-core, que esta escrito en Rust. Entonces se
+# descarga un instalador de Rust, y en una red corporativa que inspecciona el
+# trafico eso falla por el certificado. El resultado son noventa lineas de
+# error sobre SSL y maturin que no mencionan la causa real ni una sola vez, y
+# que mandan a depurar el problema equivocado. Paso de verdad.
+#
+# Con esta opcion, el mismo caso falla en una linea que dice justo lo que pasa.
+& $VenvPython -m pip install --quiet --only-binary=:all: -r (Join-Path $RepoDir "backend\requirements.txt")
 if ($LASTEXITCODE -ne 0) {
-    Mal "Fallo la instalacion de dependencias. Revisa el mensaje de arriba."
+    Mal "Fallo la instalacion de dependencias."
+    Write-Host ""
+    Write-Host "  La causa mas probable es que tu version de Python sea demasiado" -ForegroundColor Yellow
+    Write-Host "  reciente y algun paquete todavia no publique un compilado para ella." -ForegroundColor Yellow
+    Write-Host ""
+    & $VenvPython --version
+    Write-Host ""
+    Write-Host "  Que hacer, por orden:" -ForegroundColor Cyan
+    Write-Host "    1. git pull    (quiza ya este corregido en una version mas nueva)"
+    Write-Host "    2. Si persiste, instala Python 3.13, que lleva mas tiempo publicado"
+    Write-Host "       y tiene compilados para todo."
+    Write-Host ""
+    Write-Host "  No intentes instalar Rust: se puede, pero es resolver el problema" -ForegroundColor DarkGray
+    Write-Host "  por el lado dificil." -ForegroundColor DarkGray
     exit 1
 }
 Bien "Dependencias instaladas."
