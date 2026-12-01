@@ -272,7 +272,7 @@ mirar la cartera a todas horas es una forma conocida de decidir peor.
 ### Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest        # 299 tests
+cd backend && ../.venv/bin/python -m pytest        # 303 tests
 ```
 
 ```powershell
@@ -300,7 +300,34 @@ está `diagnose.py`.
 
 ---
 
-## Sin Node: la herramienta entera desde la consola
+## Sin Node: interfaz web igual, y consola
+
+### La interfaz, sin instalar Node
+
+`npm run build` produce HTML, CSS y JS **estáticos**, y el motor los sirve tal
+cual: Node hace falta para **construirlos**, no para servirlos. Por eso
+`frontend/dist` se versiona —contra la costumbre— y en una máquina sin Node
+basta con:
+
+```powershell
+git pull
+powershell -ExecutionPolicy Bypass -File scripts\arrancar_windows.ps1
+```
+
+El script detecta que no hay Node, sirve la interfaz compilada y abre el
+navegador en `http://127.0.0.1:8000`. Las siete pantallas, igual que con Node.
+
+Versionar algo compilado tiene un riesgo: que se desincronice del código y
+alguien vea una interfaz vieja sin enterarse. Lo cubre un sello
+(`scripts/sellar_build.py`) con la huella de las fuentes, y un test que falla
+si no coincide. **Si tocas el frontend:**
+
+```bash
+cd frontend && npm run build
+python scripts/sellar_build.py
+```
+
+### Y la herramienta entera desde la consola
 
 Node sólo hace falta para la interfaz web. Si no puedes instalarlo —en una
 laptop corporativa sin permisos de administrador, por ejemplo— **todo lo demás

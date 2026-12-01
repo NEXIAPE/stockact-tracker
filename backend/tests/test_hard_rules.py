@@ -542,3 +542,70 @@ class TestThemeHasNoHardcodedColours:
         )
         usados = set(re.findall(r"var\((--[a-z-]+)", texto))
         assert usados <= definidos, f"Tokens usados sin definir: {sorted(usados - definidos)}"
+
+
+# ---------------------------------------------------------------------------
+class TestLaInterfazCompiladaNoMiente:
+    """frontend/dist se versiona, contra la costumbre, y hay que vigilarlo.
+
+    Se versiona porque hay una maquina donde Node no se puede instalar y es la
+    unica forma de que tenga interfaz: el backend sirve esa carpeta tal cual.
+
+    El riesgo es que se desincronice. Alguien cambia el frontend, no recompila,
+    y quien use esa maquina ve una interfaz VIEJA sin ningun aviso, convencido
+    de estar mirando la version actual. En una herramienta cuya promesa central
+    es no presentar como cierto algo que no lo es, eso no se puede dejar al
+    cuidado de que nadie lo olvide.
+    """
+
+    def test_the_built_interface_matches_the_source(self):
+        import subprocess
+        import sys
+
+        guion = REPO_ROOT / "scripts" / "sellar_build.py"
+        r = subprocess.run(
+            [sys.executable, str(guion), "--verificar"],
+            capture_output=True, text=True,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+
+    def test_the_seal_actually_detects_a_change(self):
+        """Un guardian que nunca puede fallar no esta guardando nada."""
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "sellar", REPO_ROOT / "scripts" / "sellar_build.py")
+        sellar = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sellar)
+
+        original = sellar.huella()
+        archivo = REPO_ROOT / "frontend" / "src" / "App.jsx"
+        antes = archivo.read_bytes()
+        try:
+            archivo.write_bytes(antes + b"\n// cambio de prueba\n")
+            assert sellar.huella() != original, (
+                "Cambiar una fuente del frontend no cambia la huella: el sello "
+                "no protege de nada."
+            )
+        finally:
+            archivo.write_bytes(antes)
+        assert sellar.huella() == original
+
+    def test_the_served_files_exist(self):
+        dist = REPO_ROOT / "frontend" / "dist"
+        assert (dist / "index.html").is_file()
+        assert (dist / "icono.svg").is_file()
+        assert list((dist / "assets").glob("*.js")), "Sin JavaScript compilado."
+        assert list((dist / "assets").glob("*.css")), "Sin CSS compilado."
+
+    def test_the_html_points_at_files_that_exist(self):
+        """Un index.html que referencia un bundle borrado da pantalla en blanco."""
+        import re
+
+        dist = REPO_ROOT / "frontend" / "dist"
+        html = (dist / "index.html").read_text(encoding="utf-8")
+        referencias = re.findall(r'(?:src|href)="(/[^"]+)"', html)
+        assert referencias, "El index.html no referencia ningun archivo."
+        for ref in referencias:
+            destino = dist / ref.lstrip("/")
+            assert destino.is_file(), f"{ref} no existe en dist/."
