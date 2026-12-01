@@ -93,9 +93,20 @@ class Recommendation:
     score: float
     score_breakdown: List[dict]
     as_of: date
+    # Los datos que cita el bloque de tamaño. Van aparte de suggested_position
+    # porque alli ya estan serializados, y el guardian necesita los objetos.
+    sizing_data: List[Datum] = field(default_factory=list)
 
     def all_data(self) -> List[Datum]:
-        out: List[Datum] = list(self.portfolio_fit_data)
+        """TODO lo que la recomendacion muestra citado.
+
+        Incluye los datos del bloque de tamaño. Faltaban, asi que el guardian
+        anti-invencion revisaba la explicacion del importe contra una lista que
+        no contenia sus propias citas: cualquier cifra que se nombrara ahi se
+        bloqueaba aunque estuviera correctamente citada justo debajo. No se
+        noto durante meses porque ese texto no mencionaba ningun numero.
+        """
+        out: List[Datum] = list(self.portfolio_fit_data) + list(self.sizing_data)
         for e in self.evidence:
             out.extend(e.data)
         return out
@@ -632,7 +643,7 @@ def _position_sizing(
         ]
         if last_price.value > 0:
             puntos.append(last_price)
-        return {
+        return ({
             "applies": True,
             "amount_usd": round(exceso_usd, 2),
             "pct_of_portfolio": round(exceso_pct, 2),
@@ -645,16 +656,16 @@ def _position_sizing(
                 "sin vender nada y sin coste fiscal."
             ),
             "data": [d.to_dict(today) for d in puntos],
-        }
+        }, puntos)
 
     if action not in ("comprar",):
-        return {
+        return ({
             "applies": False,
             "explanation": (
                 "No procede sugerir un importe: la idea no es ni comprar ni recortar."
             ),
             "data": [],
-        }
+        }, [])
 
     cap = position_cap(data.ticker, data.asset_type, strategy)
     current = state.weights().get(data.ticker, 0.0)
@@ -668,7 +679,39 @@ def _position_sizing(
     # que la herramienta dice estar siguiendo.
     reserve = strategy.min_cash_pct / 100.0 * total
     investable_cash = max(0.0, state.cash - reserve)
-    budget = min(room_usd, investable_cash)
+
+    # TECHO POR REPARTO ENTRE ACCIONES Y BONOS.
+    #
+    # Defecto real, visto con un perfil de 45 % acciones / 55 % bonos: el
+    # importe sugerido para un fondo de acciones salía 980 US$, el 98 % de la
+    # cartera, en la misma pantalla que mostraba ese 45 %. El presupuesto
+    # miraba el tope POR POSICIÓN y el efectivo, y a un ETF amplio no se le
+    # aplica tope por posición, así que no quedaba nada frenándolo.
+    #
+    # Es la misma familia de fallo que el de vender por tener el peso
+    # objetivo: la herramienta rompiendo el plan que ella misma derivó. Y aquí
+    # era peor, porque empujaba a poner en acciones el doble de lo que el
+    # perfil tolera — justo a quien declara horizonte corto y ningún fondo de
+    # emergencia, que es quien menos puede permitírselo.
+    clase = "bonos" if is_bond_fund(data) else "acciones"
+    objetivo_clase = (strategy.target_bonds_pct if clase == "bonos"
+                      else strategy.target_stocks_pct)
+    actual_clase = state.stocks_vs_bonds().get(clase) or 0.0
+    room_clase_pct = max(0.0, objetivo_clase - actual_clase)
+    room_clase_usd = room_clase_pct / 100.0 * total
+
+    # El límite que de verdad manda, para poder decirlo en vez de dar la cifra
+    # sin explicación.
+    limites = [
+        (investable_cash, "el efectivo que te queda tras apartar el colchón que pide tu "
+                          "estrategia"),
+        (room_clase_usd, f"lo que te falta para llegar al {objetivo_clase:.1f} % en "
+                         f"{clase} que fija tu estrategia, y pasarte de ahí sería romper "
+                         f"tu propio reparto"),
+    ]
+    if cap < NO_CAP:
+        limites.append((room_usd, "lo que cabe hasta el tope por posición que fijaste"))
+    budget, limit_reason = min(limites, key=lambda x: x[0])
 
     data_points: List[Datum] = []
     if cap < NO_CAP:
@@ -688,21 +731,30 @@ def _position_sizing(
                       unit="USD", as_of=profile.updated_at or today, source=src)
         )
 
+    data_points.append(
+        DataPoint(label=f"Objetivo de tu estrategia en {clase}", value=objetivo_clase,
+                  unit="%", as_of=profile.updated_at or today, source=src, precision=1)
+    )
+    data_points.append(
+        DataPoint(label=f"Lo que tienes ahora en {clase}", value=actual_clase,
+                  unit="%", as_of=today, source=src, precision=1)
+    )
+
     if budget <= 0:
         explanation = (
-            "El tamaño sugerido es cero por ahora: o no queda margen hasta el tope que "
-            "fijaste para una sola posición, o el efectivo que tienes está comprometido con "
-            "el colchón mínimo de tu estrategia. Tu aporte mensual es la vía natural para "
-            "entrar sin forzar nada."
+            "El tamaño sugerido es cero por ahora: o ya has llegado al peso que tu "
+            "estrategia fija para este tipo de activo, o no queda margen hasta el tope de "
+            "una sola posición, o el efectivo que tienes está comprometido con el colchón "
+            "mínimo. Tu aporte mensual es la vía natural para entrar sin forzar nada."
         )
         if profile.monthly_contribution > 0:
             data_points.append(
                 DataPoint(label="Tu aporte mensual", value=profile.monthly_contribution,
                           unit="USD", as_of=profile.updated_at or today, source=src)
             )
-        return {"applies": True, "amount_usd": 0.0, "pct_of_portfolio": 0.0,
-                "approx_shares": 0.0, "explanation": explanation,
-                "data": [d.to_dict(today) for d in data_points]}
+        return ({"applies": True, "amount_usd": 0.0, "pct_of_portfolio": 0.0,
+                 "approx_shares": 0.0, "explanation": explanation,
+                 "data": [d.to_dict(today) for d in data_points]}, data_points)
 
     shares = budget / last_price.value if last_price.value > 0 else 0.0
     data_points.append(
@@ -711,27 +763,20 @@ def _position_sizing(
     )
     data_points.append(last_price)
 
-    limit_reason = (
-        "es lo que cabe hasta el tope por posición que fijaste, limitado por el efectivo "
-        "que tienes disponible una vez apartado el colchón que pide tu estrategia"
-        if cap < NO_CAP
-        else "es el efectivo que te queda tras apartar el colchón que pide tu estrategia, ya "
-             "que a un ETF amplio no se le aplica tope por posición"
-    )
     explanation = (
         f"El importe sale de tu propio plan, no de una corazonada: {limit_reason}. "
         f"Nada te obliga a poner todo de una vez; repartir la entrada en varios aportes "
         f"mensuales reduce el riesgo de comprar justo en un mal día."
     )
 
-    return {
+    return ({
         "applies": True,
         "amount_usd": round(budget, 2),
         "pct_of_portfolio": round(budget / total * 100.0, 2) if total else None,
         "approx_shares": round(shares, 4),
         "explanation": explanation,
         "data": [d.to_dict(today) for d in data_points],
-    }
+    }, data_points)
 
 
 def is_bond_fund(data: TickerData) -> bool:
@@ -845,12 +890,38 @@ def _build_counter_argument(data: TickerData, action: str, score: float) -> str:
     trend = ind.trend_label(data.series)
 
     if action == "comprar":
-        base = (
-            "El argumento más fuerte en contra es que esta lectura se apoya sobre todo en "
-            "que el precio viene comportándose bien, y el comportamiento pasado del precio "
-            "no predice el futuro: comprar algo porque ha subido es exactamente cómo se "
-            "compra caro. "
-        )
+        # El contra-caso TIENE que hablar de esta idea, no de una genérica.
+        #
+        # Antes había un solo texto, que decía «esta lectura se apoya en que el
+        # precio viene comportándose bien... comprar algo porque ha subido es
+        # cómo se compra caro». Con una tendencia BAJISTA eso afirma lo
+        # contrario de la evidencia que aparece dos bloques más arriba en la
+        # misma pantalla. Un contra-argumento que contradice los datos que
+        # acompaña no protege de nada: enseña a no leerlo.
+        if trend == "bajista":
+            base = (
+                "El argumento más fuerte en contra es que estarías comprando algo que "
+                "viene cayendo, y nada garantiza que haya tocado suelo: una caída puede "
+                "continuar mucho más de lo que parece razonable, y «está más barato que "
+                "hace unos meses» no es lo mismo que «está barato». Si el mercado está "
+                "descontando algo que yo no puedo ver, el precio bajo es la consecuencia, "
+                "no la oportunidad. "
+            )
+        elif trend == "alcista":
+            base = (
+                "El argumento más fuerte en contra es que esta lectura se apoya sobre todo "
+                "en que el precio viene comportándose bien, y el comportamiento pasado del "
+                "precio no predice el futuro: comprar algo porque ha subido es exactamente "
+                "cómo se compra caro. "
+            )
+        else:
+            base = (
+                "El argumento más fuerte en contra es que la señal de precio aquí es "
+                "ambigua —ni tendencia clara al alza ni a la baja— y una lectura mecánica "
+                "como la mía se apoya mucho en ella. Cuando la tendencia no dice nada, lo "
+                "que queda es casi sólo el encaje con tu plan, que es un motivo para "
+                "aportar con regularidad, no para elegir hoy como el día. "
+            )
         if data.asset_type != "etf":
             base += (
                 "Además, todo lo que yo puedo leer en los estados financieros ya lo han "
@@ -1204,7 +1275,8 @@ def analyze(
             "apoya sólo en el precio y en las cuentas, no en si tu razón original sigue en pie."
         )
     warnings = _beginner_warnings(data, profile, state, strategy, action)
-    sizing = _position_sizing(data, state, profile, strategy, action, last_price)
+    sizing, sizing_data = _position_sizing(
+        data, state, profile, strategy, action, last_price)
 
     # Tu tesis. Es lo que de verdad debería mover una venta, así que viaja con la
     # recomendación aunque no exista: que falte también es información, y de la
@@ -1248,6 +1320,7 @@ def analyze(
         score=score,
         score_breakdown=breakdown,
         as_of=today,
+        sizing_data=sizing_data,
     )
 
     enforce_hard_rules(rec)

@@ -480,3 +480,108 @@ class TestSentenceJoining:
             "Primera frase", "y una continuacion", "Otra frase", "pero con matiz",
         ])
         assert not re.search(r"\.\s+[a-zá-ú]", salida), salida
+
+
+# ---------------------------------------------------------------------------
+class TestSizingRespetaElRepartoDeActivos:
+    """Defecto real, visto con el perfil de verdad de un usuario.
+
+    Perfil: 45 % acciones / 55 % bonos, horizonte de 5 anos, principiante, SIN
+    fondo de emergencia, 1.000 US$ en efectivo. El importe sugerido para un
+    fondo de ACCIONES salia 980 US$ — el 98 % de la cartera — en la misma
+    pantalla que mostraba ese 45 %.
+
+    La causa: el presupuesto era min(tope_por_posicion, efectivo), y a un ETF
+    amplio no se le aplica tope por posicion, asi que nada lo frenaba. Nunca
+    miraba el reparto objetivo entre acciones y bonos.
+
+    Es la misma familia que el fallo de recomendar VENDER teniendo el peso
+    objetivo: la herramienta rompiendo el plan que ella misma derivo.
+    """
+
+    @staticmethod
+    def _montaje(cash=1000.0, riesgo="moderado", horizonte=5):
+        from datetime import date, timedelta
+
+        from app.core.datapoint import Source
+        from app.core.portfolio import PortfolioState
+        from app.core.profile import Profile, derive_strategy
+        from app.core.recommendation import TickerData
+        from app.core.universe import lookup_etf
+        from app.providers.stooq import Bar, PriceSeries
+
+        perfil = Profile(
+            initial_capital=5000, monthly_contribution=100, risk_tolerance=riesgo,
+            horizon_years=horizonte, goals=["fuente de ingreso"],
+            experience="principiante", emergency_fund_ok=False,
+        )
+        estado = PortfolioState(
+            positions=[], cash=cash, cash_updated=date.today(),
+            invested_value=0.0, total_value=cash,
+        )
+        cierres = [100.0] * 400
+        inicio = date.today() - timedelta(days=400)
+        serie = PriceSeries(
+            ticker="VT",
+            bars=[Bar(day=inicio + timedelta(days=i), open=c, high=c, low=c,
+                      close=c, volume=1) for i, c in enumerate(cierres)],
+            source=Source(name="Doble", url=""),
+        )
+        from app.providers import edgar
+        datos = TickerData(
+            ticker="VT", asset_type="etf", name="Vanguard Total World Stock ETF",
+            series=serie,
+            fundamentals=edgar.Fundamentals(
+                ticker="VT", cik=None, company_name="VT",
+                source=Source(name="Doble", url=""),
+                unavailable_reason="No aplica a un ETF."),
+            metrics={}, quote=None, news=[], disclosure=None,
+            etf_info=lookup_etf("VT"))
+        return datos, estado, perfil, derive_strategy(perfil)
+
+    def _importe(self, **kw):
+        from app.core.datapoint import DataPoint, user_source
+        from app.core.recommendation import _position_sizing
+        from datetime import date
+
+        datos, estado, perfil, estrategia = self._montaje(**kw)
+        precio = DataPoint(label="Último cierre", value=100.0, unit="USD",
+                           as_of=date.today(), source=user_source())
+        # _position_sizing devuelve (dict, datos_citados); aqui interesa el dict.
+        return _position_sizing(datos, estado, perfil, estrategia, "comprar", precio)[0]
+
+    def test_a_stock_fund_never_exceeds_the_equity_target(self):
+        """El caso exacto que fallaba."""
+        s = self._importe()
+        estrategia_acciones = 45.0          # lo que deriva este perfil
+
+        assert s["applies"]
+        assert s["pct_of_portfolio"] <= estrategia_acciones + 0.01, (
+            f"Sugiere poner el {s['pct_of_portfolio']} % en un fondo de acciones "
+            f"cuando la estrategia fija {estrategia_acciones} %."
+        )
+        # Con 1.000 en efectivo y 45 % objetivo: 450, no 980.
+        assert s["amount_usd"] == pytest.approx(450.0, abs=1.0)
+
+    def test_it_says_which_limit_bound_the_amount(self):
+        """Una cifra sin explicación invita a seguirla sin pensar."""
+        s = self._importe()
+        assert "45" in s["explanation"] and "acciones" in s["explanation"]
+
+    def test_the_allocation_target_is_shown_as_a_cited_number(self):
+        s = self._importe()
+        etiquetas = [d["label"] for d in s["data"]]
+        assert any("Objetivo de tu estrategia en acciones" in e for e in etiquetas)
+        assert any("Lo que tienes ahora en acciones" in e for e in etiquetas)
+
+    def test_a_long_horizon_profile_gets_more_room(self):
+        """El techo sigue al perfil, no es un numero fijo."""
+        corto = self._importe(horizonte=5)
+        largo = self._importe(horizonte=25)
+        assert largo["amount_usd"] > corto["amount_usd"]
+
+    def test_the_cash_cushion_still_applies(self):
+        """El limite anterior no se perdio: manda el mas restrictivo."""
+        s = self._importe(cash=100.0)
+        # Con poco efectivo manda el efectivo (menos el colchon), no el 45 %.
+        assert s["amount_usd"] <= 98.0
