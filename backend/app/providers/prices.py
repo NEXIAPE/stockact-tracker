@@ -52,6 +52,9 @@ def order() -> List[str]:
 def fetch_daily(ticker: str, ttl: Optional[int] = None) -> PriceSeries:
     """Primer proveedor que responda. Si fallan todos, lo dice y enumera por qué."""
     problems: List[str] = []
+    # ¿Alguna fuente RESPONDIÓ diciendo que ese símbolo no existe? No es lo
+    # mismo que no haber podido preguntar.
+    quien_dice_que_no_existe: List[str] = []
 
     for key in order():
         label, fetcher = PROVIDERS[key]
@@ -59,8 +62,19 @@ def fetch_daily(ticker: str, ttl: Optional[int] = None) -> PriceSeries:
             return fetcher(ticker, ttl=ttl)
         except FetchError as exc:
             problems.append(f"{label}: {exc}")
+            if getattr(exc, "symbol_not_found", False):
+                quien_dice_que_no_existe.append(label)
         except Exception as exc:  # un parser roto no debe tumbar al siguiente
             problems.append(f"{label}: error inesperado ({exc})")
+
+    if quien_dice_que_no_existe:
+        raise FetchError(
+            f"El símbolo {ticker.upper()} no existe o ya no cotiza, según "
+            f"{', '.join(quien_dice_que_no_existe)}. Comprueba cómo se escribe "
+            f"exactamente en tu bróker: muchas empresas cotizan con un símbolo "
+            f"distinto de su nombre. " + " | ".join(problems),
+            symbol_not_found=True,
+        )
 
     raise FetchError(
         f"Ningún proveedor de precios pudo servir {ticker.upper()}. "

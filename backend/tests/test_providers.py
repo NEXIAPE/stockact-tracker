@@ -450,3 +450,44 @@ class TestTwelveDataParser:
         monkeypatch.setattr(prices.twelvedata, "enabled", lambda: False)
         monkeypatch.setattr(prices, "setting", lambda name, default="": "")
         assert "twelvedata" not in prices.order()
+
+
+class TestSimboloInexistenteNoEsUnaCaida:
+    """«Ese simbolo no existe» y «no pude preguntar» son cosas distintas.
+
+    Un usuario escribio KLA en lugar de KLAC y recibio «Ningun proveedor de
+    precios pudo servir KLA», que suena a fuentes caidas. Se puso a mirar si la
+    herramienta estaba rota cuando lo que faltaba era una letra.
+
+    Es el mismo cuidado que ya se tenia con la SEC: «no pude consultar» nunca
+    puede confundirse con «no existe».
+    """
+
+    def test_yahoo_marks_an_unknown_symbol_as_such(self, serve):
+        serve({"query1.finance.yahoo.com": load("yahoo_chart_error.json")})
+        with pytest.raises(FetchError) as err:
+            yahoo_chart.fetch_daily("KLA")
+        assert err.value.symbol_not_found is True
+
+    def test_an_unreachable_source_is_NOT_marked_as_unknown_symbol(self):
+        """Lo contrario importa igual: una caida no puede parecer un typo."""
+        assert FetchError("timeout").symbol_not_found is False
+
+    def test_the_message_says_the_symbol_is_wrong_not_that_sources_failed(self, serve):
+        serve({"stooq.com": FetchError("403"),
+               "query1.finance.yahoo.com": load("yahoo_chart_error.json")})
+        with pytest.raises(FetchError) as err:
+            prices.fetch_daily("KLA")
+        mensaje = str(err.value).lower()
+        assert "no existe o ya no cotiza" in mensaje
+        assert "comprueba cómo se escribe" in mensaje
+        assert err.value.symbol_not_found is True
+
+    def test_all_sources_down_still_reads_as_sources_down(self, serve):
+        """Sin ninguna respuesta, no se puede afirmar nada sobre el simbolo."""
+        serve({"stooq.com": FetchError("403 Forbidden"),
+               "query1.finance.yahoo.com": FetchError("timeout")})
+        with pytest.raises(FetchError) as err:
+            prices.fetch_daily("VOO")
+        assert "no existe" not in str(err.value).lower()
+        assert err.value.symbol_not_found is False

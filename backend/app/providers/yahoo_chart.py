@@ -62,7 +62,15 @@ def fetch_daily(ticker: str, ttl: Optional[int] = None) -> PriceSeries:
 
     chart = payload.get("chart") or {}
     if chart.get("error"):
-        raise FetchError(f"Yahoo rechazó {ticker.upper()}: {chart['error']}")
+        detalle = chart["error"]
+        # Yahoo responde «Not Found / No data found, symbol may be delisted»
+        # cuando el símbolo no existe. Eso es una RESPUESTA, no una caída.
+        texto = str(detalle).lower()
+        no_existe = "not found" in texto or "delisted" in texto
+        raise FetchError(
+            f"Yahoo rechazó {ticker.upper()}: {detalle}",
+            symbol_not_found=no_existe,
+        )
 
     results = chart.get("result") or []
     if not results:

@@ -272,7 +272,7 @@ mirar la cartera a todas horas es una forma conocida de decidir peor.
 ### Tests
 
 ```bash
-cd backend && ../.venv/bin/python -m pytest        # 303 tests
+cd backend && ../.venv/bin/python -m pytest        # 307 tests
 ```
 
 ```powershell

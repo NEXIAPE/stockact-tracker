@@ -24,7 +24,23 @@ from ..config import CACHE_DIR, USER_AGENT
 
 class FetchError(RuntimeError):
     """No se pudo obtener el dato. Se propaga como «dato no disponible»,
-    nunca como un cero silencioso."""
+    nunca como un cero silencioso.
+
+    ``symbol_not_found`` distingue dos cosas que NO son lo mismo:
+
+      * La fuente respondió y dijo que ese símbolo no existe o ya no cotiza.
+        Es una respuesta, no un fallo: el dato no está porque no hay dato.
+      * No se pudo llegar a la fuente, o devolvió algo ilegible. Ahí no se
+        sabe nada sobre el símbolo.
+
+    Confundirlas hace que teclear mal un ticker parezca una caída de las
+    fuentes, y manda a revisar la red cuando lo que falta es una letra. Es el
+    mismo cuidado que ya se tenía con la SEC (``TickerMapUnavailable``).
+    """
+
+    def __init__(self, *args, symbol_not_found: bool = False):
+        super().__init__(*args)
+        self.symbol_not_found = symbol_not_found
 
 
 class PoliteClient:
